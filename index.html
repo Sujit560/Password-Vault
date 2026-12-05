@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Zero-Knowledge Password Toolkit - Strength checker, breach detection, and secure generator. Runs 100% in your browser.">
+  <title>Password Toolkit | Zero-Knowledge Security Tools</title>
+
+  <!-- zxcvbn for password strength scoring (pinned to exact version) -->
+  <script src="https://cdn.jsdelivr.net/npm/zxcvbn@4.4.2/dist/zxcvbn.min.js"
+        crossorigin="anonymous"></script>
+
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Confetti container for celebrations -->
+  <div id="confetti-container" aria-hidden="true"></div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <header class="header">
+    <div class="header-content">
+      <h1 class="logo">
+        <span class="logo-icon" aria-hidden="true">🔐</span>
+        Password Toolkit
+      </h1>
+      <div class="header-badges">
+        <span class="privacy-badge" aria-label="Runs 100% in your browser - no data sent to servers">
+          🛡️ Runs 100% in your browser
+        </span>
+        <button id="theme-toggle" class="theme-toggle" aria-label="Switch to light mode" type="button">☀️</button>
+      </div>
+    </div>
+
+    <!-- Tab navigation -->
+    <nav class="tabs" role="tablist" aria-label="Main tools">
+      <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="checker-panel" id="tab-checker" data-tab="checker">
+        <span aria-hidden="true">🔍</span> Checker
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" aria-controls="generator-panel" id="tab-generator" data-tab="generator">
+        <span aria-hidden="true">🎲</span> Generator
+      </button>
+    </nav>
+  </header>
+
+  <main class="main">
+    <!-- Checker Tab Panel -->
+    <section id="checker-panel" class="tab-panel active" role="tabpanel" aria-labelledby="tab-checker">
+      <div class="card">
+        <h2>Password Strength Checker</h2>
+        <p class="card-description">Type a password to see its strength, breach status, and improvement tips.</p>
+
+        <div class="input-group">
+          <label for="password-input" class="visually-hidden">Password to check</label>
+          <div class="password-field">
+            <input
+              type="password"
+              id="password-input"
+              class="password-input"
+              placeholder="Enter password to check..."
+              autocomplete="new-password"
+              aria-describedby="strength-aria-live"
+              spellcheck="false"
+            >
+            <button
+              id="toggle-visibility"
+              class="toggle-visibility"
+              type="button"
+              aria-label="Show password"
+              aria-pressed="false"
+            >👁️</button>
+          </div>
+        </div>
+
+        <!-- Strength Meter -->
+        <div class="strength-meter" role="group" aria-label="Password strength">
+          <div class="strength-bar-container">
+            <div id="strength-bar" class="strength-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Strength"></div>
+          </div>
+          <div id="strength-label" class="strength-label" aria-live="polite">Enter a password</div>
+        </div>
+
+        <!-- ARIA live region for screen readers -->
+        <div id="strength-aria-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+        <!-- Crack Time Estimates -->
+        <div class="crack-times">
+          <div class="crack-time">
+            <span class="crack-time-label">Online attack (rate limited):</span>
+            <span id="crack-time-online" class="crack-time-value">—</span>
+          </div>
+          <div class="crack-time">
+            <span class="crack-time-label">Offline attack (GPU rig):</span>
+            <span id="crack-time-offline" class="crack-time-value">—</span>
+          </div>
+        </div>
+
+        <!-- Checklist -->
+        <div class="checklist" role="list" aria-label="Password requirements checklist">
+          <div class="checklist-item" role="listitem">
+            <span class="checklist-icon" aria-hidden="true">⟳</span>
+            <span class="checklist-text">At least 12 characters</span>
+          </div>
+          <div class="checklist-item" role="listitem">
+            <span class="checklist-icon" aria-hidden="true">⟳</span>
+            <span class="checklist-text">Not a common password</span>
+          </div>
+          <div class="checklist-item" role="listitem">
+            <span class="checklist-icon" aria-hidden="true">⟳</span>
+            <span class="checklist-text">No repeated patterns (aaa, 123123)</span>
+          </div>
+          <div class="checklist-item" role="listitem">
+            <span class="checklist-icon" aria-hidden="true">⟳</span>
+            <span class="checklist-text">No keyboard patterns (qwerty, asdf)</span>
+          </div>
+          <div class="checklist-item" role="listitem">
+            <span class="checklist-icon" aria-hidden="true">⟳</span>
+            <span class="checklist-text">Not found in a data breach</span>
+          </div>
+        </div>
+
+        <!-- Breach Check Result -->
+        <div class="breach-result-container">
+          <div id="breach-result" class="breach-result pending" aria-live="polite">
+            <span>Checking breach database...</span>
+            <button id="breach-explanation" class="breach-explanation-link" type="button" aria-label="How does this work?">How does this work?</button>
+          </div>
+          <div id="breach-count" class="breach-count" aria-live="polite"></div>
+        </div>
+
+        <!-- Tips -->
+        <div class="tips-section">
+          <h3>Improvement Tips</h3>
+          <div id="tips-container" class="tips-container"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Generator Tab Panel -->
+    <section id="generator-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-generator" hidden>
+      <div class="card">
+        <h2>Secure Password Generator</h2>
+        <p class="card-description">Generate cryptographically strong passwords or memorable passphrases.</p>
+
+        <!-- Mode Selector -->
+        <div class="mode-selector">
+          <label for="gen-mode" class="visually-hidden">Generation mode</label>
+          <select id="gen-mode" class="mode-select">
+            <option value="password">🔐 Random Password</option>
+            <option value="passphrase">📝 Passphrase (words)</option>
+          </select>
+        </div>
+
+        <!-- Password Options -->
+        <div id="gen-password-options" class="options-panel">
+          <div class="option-group">
+            <label for="length-slider">Length: <span id="length-value">16</span></label>
+            <input type="range" id="length-slider" min="8" max="64" value="16" step="1" aria-label="Password length">
+          </div>
+
+          <fieldset class="toggle-group">
+            <legend>Character Types</legend>
+            <div class="toggles">
+              <label class="toggle">
+                <input type="checkbox" id="upper-toggle" checked>
+                <span class="toggle-slider"></span>
+                <span class="toggle-label">Uppercase (A-Z)</span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="lower-toggle" checked>
+                <span class="toggle-slider"></span>
+                <span class="toggle-label">Lowercase (a-z)</span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="numbers-toggle" checked>
+                <span class="toggle-slider"></span>
+                <span class="toggle-label">Numbers (0-9)</span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="symbols-toggle" checked>
+                <span class="toggle-slider"></span>
+                <span class="toggle-label">Symbols (!@#$...)</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <label class="toggle">
+            <input type="checkbox" id="exclude-lookalike">
+            <span class="toggle-slider"></span>
+            <span class="toggle-label">Exclude look-alike characters (0/O, 1/l/I/|)</span>
+          </label>
+        </div>
+
+        <!-- Passphrase Options -->
+        <div id="gen-passphrase-options" class="options-panel" hidden>
+          <div class="option-group">
+            <label for="word-count-slider">Number of words: <span id="word-count-value">4</span></label>
+            <input type="range" id="word-count-slider" min="4" max="6" value="4" step="1" aria-label="Number of words">
+          </div>
+
+          <div class="option-group">
+            <label for="separator-select">Separator</label>
+            <select id="separator-select" aria-label="Word separator">
+              <option value="-">- (dash)</option>
+              <option value=" "> (space)</option>
+              <option value=".">. (dot)</option>
+              <option value="_">_ (underscore)</option>
+            </select>
+          </div>
+
+          <div class="toggles">
+            <label class="toggle">
+              <input type="checkbox" id="capitalize-toggle">
+              <span class="toggle-slider"></span>
+              <span class="toggle-label">Capitalize each word</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" id="add-number-toggle">
+              <span class="toggle-slider"></span>
+              <span class="toggle-label">Add random number (00-99)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Generate Button -->
+        <button id="generate-btn" class="btn btn-primary" type="button">
+          <span aria-hidden="true">🎲</span> Generate
+        </button>
+
+        <!-- Generated Result -->
+        <div class="result-section">
+          <label for="generated-result" class="visually-hidden">Generated password</label>
+          <div class="result-field">
+            <input
+              type="text"
+              id="generated-result"
+              class="result-input"
+              readonly
+              placeholder="Click Generate to create a password"
+              aria-describedby="gen-strength-label"
+            >
+            <button
+              id="copy-btn"
+              class="btn btn-secondary copy-btn"
+              type="button"
+              disabled
+              aria-label="Copy to clipboard"
+            >
+              <span aria-hidden="true">📋</span> Copy
+            </button>
+          </div>
+        </div>
+
+        <!-- Generated Strength -->
+        <div class="strength-meter" role="group" aria-label="Generated password strength">
+          <div class="strength-bar-container">
+            <div id="gen-strength-bar" class="strength-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Strength"></div>
+          </div>
+          <div id="gen-strength-label" class="strength-label" aria-live="polite">Generate a password to see strength</div>
+        </div>
+
+        <!-- Crack Time for Generated -->
+        <div class="crack-times">
+          <div class="crack-time">
+            <span class="crack-time-label">Online attack (rate limited):</span>
+            <span id="gen-crack-time-online" class="crack-time-value">—</span>
+          </div>
+          <div class="crack-time">
+            <span class="crack-time-label">Offline attack (GPU rig):</span>
+            <span id="gen-crack-time-offline" class="crack-time-value">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Breach Explanation Modal -->
+  <div id="breach-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-overlay" tabindex="-1"></div>
+    <div class="modal-content" role="document">
+      <div class="modal-header">
+        <h2 id="modal-title">How does this work?</h2>
+        <button id="breach-modal-close" class="modal-close" type="button" aria-label="Close explanation">×</button>
+      </div>
+      <div class="modal-body">
+        <!-- Content injected by JS -->
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <p>Zero-Knowledge Password Toolkit — Built for learning. <strong>Not security audited.</strong> Don't use for real passwords.</p>
+  </footer>
+
+  <!-- Main ES Module -->
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
