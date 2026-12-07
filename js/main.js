@@ -1,9 +1,10 @@
 /**
- * Main Entry Point
- * Initializes the Password Toolkit application
+ * Main Entry Point - Password Manager App Shell
+ * Initializes the application
  */
 
-import { initUI } from './ui.js';
+import { initUI, mountGenerator, mountChecker } from './ui.js';
+import { initVaultUI } from './vaultUI.js';
 
 /**
  * Initialize the application when DOM is ready
@@ -12,8 +13,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // Initialize UI
   initUI();
 
+  // Initialize Vault UI (handles lock screen, vault operations)
+  initVaultUI();
+
+  // Make mount functions globally available for potential future use
+  window.PasswordManager = {
+    mountGenerator,
+    mountChecker,
+  };
+
   // Log initialization (no sensitive data)
-  console.log('Password Toolkit initialized');
+  console.log('Password Manager initialized');
 });
 
 /**

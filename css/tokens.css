@@ -1,0 +1,240 @@
+/**
+ * Design Tokens - Password Manager App Shell
+ * All colors, spacing, radius, font sizes, shadows in CSS variables
+ * Supports dark and light themes (saved in localStorage)
+ */
+
+:root {
+  /* ========================================
+     Color Palette
+     ======================================== */
+
+  /* Base colors - Dark theme (default) */
+  --color-bg-primary: #0d1117;
+  --color-bg-secondary: #161b22;
+  --color-bg-tertiary: #21262d;
+  --color-bg-card: #161b22;
+  --color-bg-input: #0d1117;
+  --color-bg-hover: #2d333b;
+  --color-bg-active: #383f47;
+
+  --color-border-primary: #30363d;
+  --color-border-secondary: #21262d;
+  --color-border-focus: #58a6ff;
+  --color-border-error: #f85149;
+  --color-border-success: #3fb950;
+
+  --color-text-primary: #e6edf3;
+  --color-text-secondary: #8b949e;
+  --color-text-muted: #6e7681;
+  --color-text-on-accent: #0d1117;
+  --color-text-inverse: #0d1117;
+
+  /* Accent colors - single primary accent */
+  --color-accent: #58a6ff;
+  --color-accent-hover: #79c0ff;
+  --color-accent-muted: rgba(88, 166, 255, 0.15);
+
+  /* Semantic colors */
+  --color-success: #3fb950;
+  --color-success-muted: rgba(63, 185, 80, 0.15);
+  --color-warning: #d29922;
+  --color-warning-muted: rgba(210, 153, 34, 0.15);
+  --color-danger: #f85149;
+  --color-danger-muted: rgba(248, 81, 73, 0.15);
+
+  /* Strength indicator colors */
+  --color-strength-weak: #f85149;
+  --color-strength-fair: #d29922;
+  --color-strength-good: #a371f7;
+  --color-strength-strong: #3fb950;
+
+  /* ========================================
+     Spacing Scale (8px base)
+     ======================================== */
+  --space-0: 0;
+  --space-1: 4px;   /* 0.5 * 8 */
+  --space-2: 8px;   /* 1 * 8 */
+  --space-3: 12px;  /* 1.5 * 8 */
+  --space-4: 16px;  /* 2 * 8 */
+  --space-5: 20px;  /* 2.5 * 8 */
+  --space-6: 24px;  /* 3 * 8 */
+  --space-8: 32px;  /* 4 * 8 */
+  --space-10: 40px; /* 5 * 8 */
+  --space-12: 48px; /* 6 * 8 */
+  --space-16: 64px; /* 8 * 8 */
+
+  /* ========================================
+     Border Radius
+     ======================================== */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
+  /* ========================================
+     Typography
+     ======================================== */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'SF Mono', 'Fira Code', 'Fira Mono', Menlo, Consolas, monospace;
+
+  --font-size-xs: 0.75rem;    /* 12px */
+  --font-size-sm: 0.8125rem;  /* 13px */
+  --font-size-base: 0.875rem; /* 14px */
+  --font-size-md: 0.9375rem;  /* 15px */
+  --font-size-lg: 1rem;       /* 16px */
+  --font-size-xl: 1.125rem;   /* 18px */
+  --font-size-2xl: 1.25rem;   /* 20px */
+  --font-size-3xl: 1.5rem;    /* 24px */
+  --font-size-4xl: 1.875rem;  /* 30px */
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.6;
+
+  /* ========================================
+     Shadows
+     ======================================== */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.45);
+
+  /* ========================================
+     Transitions
+     ======================================== */
+  --transition-fast: 120ms ease;
+  --transition-normal: 180ms ease;
+  --transition-slow: 250ms ease;
+
+  /* ========================================
+     Layout
+     ======================================== */
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 72px;
+  --header-height: 56px;
+  --content-max-width: 1200px;
+
+  /* ========================================
+     Z-Index Scale
+     ======================================== */
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-overlay: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-lock-screen: 1000;
+
+  /* ========================================
+     Breakpoints
+     ======================================== */
+  --bp-sm: 480px;
+  --bp-md: 768px;
+  --bp-lg: 1024px;
+  --bp-xl: 1280px;
+}
+
+/* ========================================
+   Light Theme
+   ======================================== */
+[data-theme="light"] {
+  --color-bg-primary: #ffffff;
+  --color-bg-secondary: #f6f8fa;
+  --color-bg-tertiary: #eef2f7;
+  --color-bg-card: #ffffff;
+  --color-bg-input: #ffffff;
+  --color-bg-hover: #eef2f7;
+  --color-bg-active: #d0d7de;
+
+  --color-border-primary: #d0d7de;
+  --color-border-secondary: #d8dee4;
+  --color-border-focus: #0969da;
+  --color-border-error: #cf222e;
+  --color-border-success: #1a7f37;
+
+  --color-text-primary: #24292f;
+  --color-text-secondary: #57606a;
+  --color-text-muted: #6e7781;
+  --color-text-on-accent: #ffffff;
+  --color-text-inverse: #ffffff;
+
+  --color-accent: #0969da;
+  --color-accent-hover: #0860ca;
+  --color-accent-muted: rgba(9, 105, 218, 0.12);
+
+  --color-success: #1a7f37;
+  --color-success-muted: rgba(26, 127, 55, 0.12);
+  --color-warning: #9a6700;
+  --color-warning-muted: rgba(154, 103, 0, 0.12);
+  --color-danger: #cf222e;
+  --color-danger-muted: rgba(207, 34, 46, 0.12);
+
+  --color-strength-weak: #cf222e;
+  --color-strength-fair: #9a6700;
+  --color-strength-good: #8250df;
+  --color-strength-strong: #1a7f37;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.14);
+}
+
+/* ========================================
+   Global Bug-Prevention Rules
+   ======================================== */
+
+/* CRITICAL: Hidden elements must never show */
+[hidden] {
+  display: none !important;
+}
+
+/* Full-screen overlays must not block clicks when hidden */
+.modal,
+.overlay,
+.lock-screen,
+.toast-container {
+  pointer-events: none;
+}
+
+.modal.show,
+.overlay.show,
+.lock-screen.show,
+.toast-container.show {
+  pointer-events: auto;
+}
+
+/* Confetti and full-screen canvas must never block interactions */
+#confetti-container,
+canvas.confetti {
+  pointer-events: none !important;
+}
+
+/* ========================================
+   Focus Ring Utility
+   ======================================== */
+:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+/* ========================================
+   Reduced Motion
+   ======================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
