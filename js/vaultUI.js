@@ -28,7 +28,8 @@ import {
 } from './storage.js';
 
 import { getStrength } from './strength.js';
-import { generatePassword } from './generator.js';
+import { generatePassword, generatePassphrase } from './generator.js';
+import { showToast } from './ui.js';
 
 // ========================================
 // State
@@ -69,6 +70,7 @@ function cacheElements() {
 
     // Vault
     vaultSearch: document.getElementById('vault-search'),
+    vaultFilterFavorites: document.getElementById('vault-filter-favorites'),
     vaultAddBtn: document.getElementById('vault-add-btn'),
     vaultEmptyAdd: document.getElementById('vault-empty-add'),
     vaultList: document.getElementById('vault-list'),
@@ -109,6 +111,13 @@ function cacheElements() {
     entryPasswordToggle: document.getElementById('entry-password-toggle'),
     entryUrl: document.getElementById('entry-url'),
     entryNotes: document.getElementById('entry-notes'),
+    entryFavorite: document.getElementById('entry-favorite'),
+    // Entry generator fields
+    entryGenLength: document.getElementById('entry-gen-length'),
+    entryGenLengthValue: document.getElementById('entry-gen-length-value'),
+    entryGenChips: document.querySelectorAll('#entry-generator [data-charset]'),
+    entryGenGenerateBtn: document.getElementById('entry-gen-generate'),
+    entryStrength: document.getElementById('entry-strength'),
 
     // Toast container
     toastContainer: document.getElementById('toast-container'),
@@ -125,6 +134,9 @@ function setupEventListeners() {
 
   // Vault search
   elements.vaultSearch.addEventListener('input', filterVaultEntries);
+  if (elements.vaultFilterFavorites) {
+    elements.vaultFilterFavorites.addEventListener('change', filterVaultEntries);
+  }
 
   // Add entry
   elements.vaultAddBtn.addEventListener('click', () => openEntryFormModal());
@@ -138,6 +150,36 @@ function setupEventListeners() {
     if (e.target === elements.entryFormModal) closeEntryFormModal();
   });
   elements.entryPasswordToggle.addEventListener('click', () => togglePasswordVisibility(elements.entryPasswordToggle, elements.entryPassword));
+
+  // Entry generator
+  if (elements.entryGenLength) {
+    elements.entryGenLength.addEventListener('input', (e) => {
+      elements.entryGenLengthValue.textContent = e.target.value;
+      const min = 8, max = 64;
+      const percent = ((e.target.value - min) / (max - min)) * 100;
+      e.target.style.setProperty('--fill', `${percent}%`);
+    });
+  }
+  if (elements.entryGenChips) {
+    elements.entryGenChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        const charset = chip.dataset.charset;
+        const isActive = chip.classList.contains('chip--active');
+        if (isActive) {
+          const activeCount = Array.from(elements.entryGenChips).filter(c => c.classList.contains('chip--active')).length;
+          if (activeCount <= 1) {
+            showToast('At least one character type must be selected', 'warning');
+            return;
+          }
+        }
+        chip.classList.toggle('chip--active');
+        chip.setAttribute('aria-pressed', !isActive);
+      });
+    });
+  }
+  if (elements.entryGenGenerateBtn) {
+    elements.entryGenGenerateBtn.addEventListener('click', handleEntryGeneratePassword);
+  }
 
   // Entry detail modal
   elements.entryModalClose.addEventListener('click', closeEntryModal);
@@ -164,6 +206,20 @@ function setupEventListeners() {
       // Don't lock immediately on tab switch, just reset timer
     } else {
       resetAutoLockTimer();
+    }
+  });
+
+  // Listen for health page fix entry event
+  window.addEventListener('health-fix-entry', (e) => {
+    const entryId = e.detail?.entryId;
+    if (entryId) {
+      const entry = vaultEntries.find(e => e.id === entryId);
+      if (entry) {
+        // Switch to vault page if not already there
+        showPage('vault');
+        // Open entry form in edit mode
+        openEntryFormModal(entry);
+      }
     }
   });
 }
@@ -289,11 +345,16 @@ async function createNewVault(password) {
     const vaultPackage = await createVault(password);
     await storageSaveVault(vaultPackage);
 
-    // Vault created successfully
+    // Unlock the vault to load key/salt into memory
+    const vault = await unlockVault(password, vaultPackage);
+    setDecryptedVault(vault);
+
+    // Vault created and unlocked successfully
     hideLockScreen();
     showToast('Vault created successfully', 'success');
     renderVaultList();
     updateVaultCount();
+    window.dispatchEvent(new CustomEvent('vault-unlocked'));
 
   } catch (error) {
     showLockError('Failed to create vault: ' + error.message);
@@ -322,6 +383,7 @@ async function unlockExistingVault(password) {
     showToast('Vault unlocked', 'success');
     renderVaultList();
     updateVaultCount();
+    window.dispatchEvent(new CustomEvent('vault-unlocked'));
 
   } catch (error) {
     const info = getFailedAttemptsInfo();
@@ -390,6 +452,7 @@ async function handleLockVault() {
   // Show lock screen
   showUnlockScreen();
   showToast('Vault locked', 'info');
+  window.dispatchEvent(new CustomEvent('vault-locked'));
 }
 
 // ========================================
@@ -460,9 +523,19 @@ function filterVaultEntries() {
   let visibleCount = 0;
 
   entries.forEach(entry => {
-    const title = entry.querySelector('.vault__entry-title').textContent.toLowerCase();
-    const username = entry.querySelector('.vault__entry-username').textContent.toLowerCase();
-    const matches = title.includes(query) || username.includes(query);
+    const entryData = vaultEntries.find(e => e.id === entry.dataset.id);
+    if (!entryData) {
+      entry.style.display = 'none';
+      return;
+    }
+
+    const title = entryData.title.toLowerCase();
+    const username = (entryData.username || '').toLowerCase();
+    const url = (entryData.url || '').toLowerCase();
+    const matchesQuery = title.includes(query) || username.includes(query) || url.includes(query);
+    const matchesFavorite = !elements.vaultFilterFavorites || elements.vaultFilterFavorites.checked === false || entryData.favorite;
+
+    const matches = matchesQuery && matchesFavorite;
     entry.style.display = matches ? 'flex' : 'none';
     if (matches) visibleCount++;
   });
@@ -649,12 +722,12 @@ function toggleReveal(fieldElement, button, isPassword = false) {
   if (isRevealed) {
     fieldElement.textContent = isPassword ? '••••••••••••' : originalValue;
     fieldElement.dataset.revealed = 'false';
-    button.querySelector('i').setAttribute('data-lucide', 'eye');
+    button.innerHTML = '<i data-lucide="eye" width="16" height="16"></i>';
     button.setAttribute('aria-label', isPassword ? 'Reveal password' : 'Reveal username');
   } else {
     fieldElement.textContent = originalValue;
     fieldElement.dataset.revealed = 'true';
-    button.querySelector('i').setAttribute('data-lucide', 'eye-off');
+    button.innerHTML = '<i data-lucide="eye-off" width="16" height="16"></i>';
     button.setAttribute('aria-label', isPassword ? 'Hide password' : 'Hide username');
 
     // Auto-hide after 15 seconds for password
@@ -663,7 +736,7 @@ function toggleReveal(fieldElement, button, isPassword = false) {
         if (fieldElement.dataset.revealed === 'true') {
           fieldElement.textContent = '••••••••••••';
           fieldElement.dataset.revealed = 'false';
-          button.querySelector('i').setAttribute('data-lucide', 'eye');
+          button.innerHTML = '<i data-lucide="eye" width="16" height="16"></i>';
           button.setAttribute('aria-label', 'Reveal password');
           if (typeof lucide !== 'undefined') lucide.createIcons();
         }
@@ -691,11 +764,29 @@ function openEntryFormModal(entry = null) {
     elements.entryPassword.value = entry.password || '';
     elements.entryUrl.value = entry.url || '';
     elements.entryNotes.value = entry.notes || '';
+    elements.entryFavorite.checked = entry.favorite || false;
+  } else {
+    elements.entryFavorite.checked = false;
   }
 
-  // Update password toggle icon
-  const toggleIcon = elements.entryPasswordToggle.querySelector('i');
-  toggleIcon.setAttribute('data-lucide', 'eye');
+  // Reset generator fields
+  if (elements.entryGenLength) {
+    elements.entryGenLength.value = 16;
+    elements.entryGenLengthValue.textContent = '16';
+    elements.entryGenLength.style.setProperty('--fill', '14.2857%');
+  }
+  if (elements.entryGenChips) {
+    elements.entryGenChips.forEach(chip => {
+      chip.classList.add('chip--active');
+      chip.setAttribute('aria-pressed', 'true');
+    });
+  }
+  if (elements.entryStrength) {
+    elements.entryStrength.innerHTML = '<span style="color: var(--color-text-muted);">Enter a password to see strength</span>';
+  }
+
+  // Update password toggle icon - replace innerHTML since Lucide replaces <i> with <svg>
+  elements.entryPasswordToggle.innerHTML = '<i data-lucide="eye" width="20" height="20"></i>';
   elements.entryPasswordToggle.setAttribute('aria-label', 'Show password');
   elements.entryPasswordToggle.setAttribute('aria-pressed', 'false');
 
@@ -725,11 +816,18 @@ async function handleEntryFormSubmit(e) {
     password: elements.entryPassword.value,
     url: elements.entryUrl.value.trim(),
     notes: elements.entryNotes.value.trim(),
+    favorite: elements.entryFavorite.checked,
   };
 
   if (!entryData.title) {
     showToast('Title is required', 'error');
     elements.entryTitle.focus();
+    return;
+  }
+
+  if (!entryData.password) {
+    showToast('Password is required', 'error');
+    elements.entryPassword.focus();
     return;
   }
 
@@ -772,11 +870,82 @@ async function handleEntryFormSubmit(e) {
   }
 }
 
+// Entry form generate password handler
+async function handleEntryGeneratePassword() {
+  const length = parseInt(elements.entryGenLength.value, 10);
+  const charsetOptions = {};
+  elements.entryGenChips.forEach(chip => {
+    charsetOptions[chip.dataset.charset] = chip.classList.contains('chip--active');
+  });
+
+  // Validate at least one charset selected
+  if (!Object.values(charsetOptions).some(v => v)) {
+    showToast('Please select at least one character type', 'warning');
+    return;
+  }
+
+  try {
+    const password = generatePassword({
+      length,
+      upper: charsetOptions.upper,
+      lower: charsetOptions.lower,
+      numbers: charsetOptions.numbers,
+      symbols: charsetOptions.symbols,
+      excludeLookalike: false,
+    });
+
+    elements.entryPassword.value = password;
+    elements.entryPassword.type = 'text';
+    elements.entryPasswordToggle.innerHTML = '<i data-lucide="eye-off" width="20" height="20"></i>';
+    elements.entryPasswordToggle.setAttribute('aria-label', 'Hide password');
+    elements.entryPasswordToggle.setAttribute('aria-pressed', 'true');
+
+    // Update strength meter
+    const strength = await getStrength(password);
+    renderEntryFormStrengthMeter(strength, password);
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  } catch (error) {
+    showToast('Failed to generate password: ' + error.message, 'error');
+  }
+}
+
+function renderEntryFormStrengthMeter(strength, password) {
+  if (!elements.entryStrength) return;
+
+  if (!password) {
+    elements.entryStrength.innerHTML = '<span style="color: var(--color-text-muted);">Enter a password to see strength</span>';
+    return;
+  }
+
+  const score = strength.score;
+  const labels = ['Weak', 'Fair', 'Good', 'Strong', 'Very Strong'];
+  const colors = [
+    'var(--color-strength-weak)',
+    'var(--color-strength-fair)',
+    'var(--color-strength-good)',
+    'var(--color-strength-strong)',
+    'var(--color-strength-strong)'
+  ];
+
+  const width = ((score + 1) / 5) * 100;
+  elements.entryStrength.innerHTML = `
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <div style="flex: 1; height: 6px; background: var(--color-bg-tertiary); border-radius: var(--radius-full); overflow: hidden;">
+        <div style="width: ${width}%; height: 100%; background: ${colors[score]}; border-radius: var(--radius-full); transition: width 0.5s ease;"></div>
+      </div>
+      <span style="font-size: var(--font-size-sm); font-weight: 600; color: ${colors[score]}; min-width: 80px; text-align: right;">${labels[score]}</span>
+    </div>
+  `;
+}
+
 async function handleDeleteEntry() {
   const entry = vaultEntries.find(e => e.id === selectedEntryId);
   if (!entry) return;
 
-  if (!confirm(`Delete "${entry.title}"? This cannot be undone.`)) return;
+  // Show in-page confirmation instead of alert/confirm
+  const confirmed = await showDeleteConfirmation(entry.title);
+  if (!confirmed) return;
 
   const vault = getDecryptedVault();
   if (!vault) return;
@@ -795,6 +964,48 @@ async function handleDeleteEntry() {
   } catch (error) {
     showToast('Failed to delete: ' + error.message, 'error');
   }
+}
+
+function showDeleteConfirmation(title) {
+  return new Promise((resolve) => {
+    // Create a modal-like confirmation in the detail pane
+    const actionsContainer = elements.vaultDetailContent.querySelector('.vault__detail-actions');
+    if (!actionsContainer) {
+      resolve(false);
+      return;
+    }
+
+    // Store original buttons
+    const originalHTML = actionsContainer.innerHTML;
+
+    actionsContainer.innerHTML = `
+      <div class="delete-confirmation" style="display: flex; flex-direction: column; gap: var(--space-3); width: 100%;">
+        <p style="color: var(--color-text-secondary); margin: 0;">Delete "<strong>${escapeHtml(title)}</strong>"? This cannot be undone.</p>
+        <div style="display: flex; gap: var(--space-3);">
+          <button class="btn btn--secondary" id="delete-confirm-cancel" type="button">Cancel</button>
+          <button class="btn btn--danger" id="delete-confirm-ok" type="button">Delete</button>
+        </div>
+      </div>
+    `;
+
+    const cancelBtn = document.getElementById('delete-confirm-cancel');
+    const okBtn = document.getElementById('delete-confirm-ok');
+
+    const cleanup = () => {
+      actionsContainer.innerHTML = originalHTML;
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    };
+
+    cancelBtn.addEventListener('click', () => {
+      cleanup();
+      resolve(false);
+    });
+
+    okBtn.addEventListener('click', () => {
+      cleanup();
+      resolve(true);
+    });
+  });
 }
 
 function closeEntryModal() {
@@ -817,10 +1028,10 @@ function togglePasswordVisibility(toggleBtn, input) {
   const isPassword = input.type === 'password';
   input.type = isPassword ? 'text' : 'password';
 
-  const icon = toggleBtn.querySelector('i');
-  if (icon) {
-    icon.setAttribute('data-lucide', isPassword ? 'eye-off' : 'eye');
-    if (typeof lucide !== 'undefined') lucide.createIcons();
+  // Lucide replaces <i> with <svg>, so replace innerHTML instead of querying
+  toggleBtn.innerHTML = `<i data-lucide="${isPassword ? 'eye-off' : 'eye'}" width="20" height="20"></i>`;
+  if (typeof lucide !== 'undefined') {
+    lucide.createIcons();
   }
 
   toggleBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
@@ -837,51 +1048,20 @@ async function copyToClipboard(text, successMessage) {
     await navigator.clipboard.writeText(text);
     showToast(successMessage, 'success');
 
-    // Auto-clear clipboard after 30 seconds
+    // Auto-clear clipboard after 30 seconds, but only if it still holds our value
     setTimeout(async () => {
       try {
-        await navigator.clipboard.writeText('');
+        const clipboardText = await navigator.clipboard.readText();
+        if (clipboardText === text) {
+          await navigator.clipboard.writeText('');
+        }
       } catch (e) {
-        // Ignore
+        // Ignore - clipboard API may not be available or permission denied
       }
     }, 30000);
   } catch (error) {
     showToast('Failed to copy', 'error');
   }
-}
-
-function showToast(message, type = 'info') {
-  const toast = document.createElement('div');
-  toast.className = `toast toast--${type}`;
-  toast.setAttribute('role', 'status');
-  toast.setAttribute('aria-live', 'polite');
-
-  const icons = {
-    success: 'check-circle-2',
-    error: 'alert-circle',
-    warning: 'alert-triangle',
-    info: 'info',
-  };
-
-  toast.innerHTML = `
-    <i data-lucide="${icons[type]}" class="toast__icon" width="20" height="20" aria-hidden="true"></i>
-    <span class="toast__message">${escapeHtml(message)}</span>
-    <button class="toast__close" aria-label="Dismiss" type="button">
-      <i data-lucide="x" width="16" height="16"></i>
-    </button>
-  `;
-
-  elements.toastContainer.appendChild(toast);
-
-  if (typeof lucide !== 'undefined') lucide.createIcons();
-
-  toast.querySelector('.toast__close').addEventListener('click', () => removeToast(toast));
-  setTimeout(() => removeToast(toast), 4000);
-}
-
-function removeToast(toast) {
-  toast.classList.add('removing');
-  toast.addEventListener('animationend', () => toast.remove());
 }
 
 function escapeHtml(text) {

@@ -103,6 +103,14 @@ function setupEventListeners() {
     item.addEventListener('click', () => showPage(item.dataset.page));
   });
 
+  // Listen for navigation events from other pages (e.g., Health page)
+  window.addEventListener('navigate-page', (e) => {
+    const pageName = e.detail?.pageName;
+    if (pageName) {
+      showPage(pageName);
+    }
+  });
+
   // Sidebar toggle (mobile)
   elements.sidebarToggle.addEventListener('click', toggleSidebar);
   elements.mobileMenuOverlay.addEventListener('click', closeSidebar);
@@ -856,7 +864,8 @@ function closeBreachModal() {
 // ========================================
 // Toast Notifications
 // ========================================
-function showToast(message, type = 'info') {
+
+export function showToast(message, type = 'info') {
   const toast = document.createElement('div');
   toast.className = `toast toast--${type}`;
   toast.setAttribute('role', 'status');
@@ -944,12 +953,10 @@ function togglePasswordVisibility(toggleBtn, input) {
   const isPassword = input.type === 'password';
   input.type = isPassword ? 'text' : 'password';
 
-  const icon = toggleBtn.querySelector('i');
-  if (icon) {
-    icon.setAttribute('data-lucide', isPassword ? 'eye-off' : 'eye');
-    if (typeof lucide !== 'undefined') {
-      lucide.createIcons();
-    }
+  // Lucide replaces <i> with <svg>, so replace innerHTML instead of querying
+  toggleBtn.innerHTML = `<i data-lucide="${isPassword ? 'eye-off' : 'eye'}" width="20" height="20"></i>`;
+  if (typeof lucide !== 'undefined') {
+    lucide.createIcons();
   }
 
   toggleBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
@@ -987,4 +994,6 @@ export function getGeneratorState() {
 export function getCheckerState() {
   return { ...checkerState };
 }
+
+
 

@@ -167,6 +167,10 @@
                   aria-label="Search vault entries"
                 >
               </div>
+              <label class="vault__filter-favorites" style="display: flex; align-items: center; gap: var(--space-2); cursor: pointer;">
+                <input type="checkbox" id="vault-filter-favorites" class="toggle__input" style="width: 18px; height: 18px;">
+                <span style="font-size: var(--font-size-sm); color: var(--color-text-secondary);">Favorites only</span>
+              </label>
               <button id="vault-add-btn" class="btn btn--primary" type="button">
                 <i data-lucide="plus" width="18" height="18"></i>
                 Add Item
@@ -186,8 +190,8 @@
                     <div class="empty-state__icon" aria-hidden="true">
                       <i data-lucide="database" width="28" height="28"></i>
                     </div>
-                    <h3 class="empty-state__title">No entries yet</h3>
-                    <p class="empty-state__description">Click "Add Item" to create your first password entry</p>
+                    <h3 class="empty-state__title">No passwords yet</h3>
+                    <p class="empty-state__description">Add your first one</p>
                     <button id="vault-empty-add" class="btn btn--primary" type="button">
                       <i data-lucide="plus" width="18" height="18"></i>
                       Add Item
@@ -287,11 +291,11 @@
                   </div>
 
                   <div class="vault__detail-actions">
-                    <button class="btn btn--secondary" type="button">
+                    <button class="btn btn--secondary" id="entry-modal-edit" type="button">
                       <i data-lucide="edit" width="16" height="16"></i>
                       Edit
                     </button>
-                    <button class="btn btn--danger" type="button">
+                    <button class="btn btn--danger" id="entry-modal-delete" type="button">
                       <i data-lucide="trash-2" width="16" height="16"></i>
                       Delete
                     </button>
@@ -650,13 +654,58 @@
           <label for="entry-notes" class="form-label">Notes</label>
           <textarea id="entry-notes" class="form-textarea" placeholder="Additional notes..." rows="3"></textarea>
         </div>
-        <!-- Embedded Generator (placeholder for now) -->
+        <div class="form-group">
+          <label class="form-label">Favorite</label>
+          <label class="toggle" style="cursor: pointer;">
+            <input type="checkbox" class="toggle__input" id="entry-favorite">
+            <span class="toggle__track"><span class="toggle__thumb"></span></span>
+            <span class="toggle__label">Mark as favorite</span>
+          </label>
+        </div>
+        <!-- Generate Password -->
         <div class="form-group">
           <label class="form-label">Generate Password</label>
           <div id="entry-generator" style="border: 1px solid var(--color-border-primary); border-radius: var(--radius-md); padding: var(--space-4); background: var(--color-bg-secondary);">
-            <p style="font-size: var(--font-size-sm); color: var(--color-text-muted); margin-bottom: var(--space-3);">Generator component will be embedded here</p>
-            <button type="button" class="btn btn--secondary btn--sm">Open Generator</button>
+            <div class="generator__options-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-4);">
+              <div class="generator__option-group">
+                <label class="form-label" for="entry-gen-length">Length</label>
+                <div class="slider-wrapper">
+                  <input type="range" id="entry-gen-length" class="slider" min="8" max="64" value="16" step="1" aria-label="Password length" style="--fill: 14.2857%;">
+                  <span id="entry-gen-length-value" class="slider__badge">16</span>
+                </div>
+              </div>
+              <fieldset class="generator__option-group">
+                <legend>Character Types</legend>
+                <div class="chip-group" role="group" aria-label="Character types">
+                  <button type="button" class="chip chip--active" data-charset="upper" aria-pressed="true">
+                    <span class="chip__text">Uppercase</span>
+                    <span class="chip__icon" aria-hidden="true"><i data-lucide="check" width="14" height="14"></i></span>
+                  </button>
+                  <button type="button" class="chip chip--active" data-charset="lower" aria-pressed="true">
+                    <span class="chip__text">Lowercase</span>
+                    <span class="chip__icon" aria-hidden="true"><i data-lucide="check" width="14" height="14"></i></span>
+                  </button>
+                  <button type="button" class="chip chip--active" data-charset="numbers" aria-pressed="true">
+                    <span class="chip__text">Numbers</span>
+                    <span class="chip__icon" aria-hidden="true"><i data-lucide="check" width="14" height="14"></i></span>
+                  </button>
+                  <button type="button" class="chip chip--active" data-charset="symbols" aria-pressed="true">
+                    <span class="chip__text">Symbols</span>
+                    <span class="chip__icon" aria-hidden="true"><i data-lucide="check" width="14" height="14"></i></span>
+                  </button>
+                </div>
+              </fieldset>
+            </div>
+            <button type="button" id="entry-gen-generate" class="btn btn--secondary" style="width: 100%;">
+              <i data-lucide="refresh-cw" width="18" height="18"></i>
+              Generate Password
+            </button>
           </div>
+        </div>
+        <!-- Strength Meter for Entry Form -->
+        <div class="form-group">
+          <label class="form-label">Password Strength</label>
+          <div id="entry-strength" class="vault__detail-field-value" style="width: 100%;"></div>
         </div>
       </form>
       <footer class="modal__footer">
