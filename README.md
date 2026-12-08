@@ -1,4 +1,4 @@
-# Password Toolkit
+# Password Vault
 
 A privacy-first, zero-knowledge password toolkit built for learning cybersecurity concepts. Features real-time strength checking with zxcvbn, breach detection via Have I Been Pwned k-anonymity API, and a secure password/passphrase generator using the Web Crypto API.
 
