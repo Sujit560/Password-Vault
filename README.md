@@ -43,10 +43,6 @@ A privacy-first, zero-knowledge password toolkit built for learning cybersecurit
 - No analytics, no tracking, no cookies
 - Theme preference is the only thing saved to localStorage
 
-## Disclaimer
-
-⚠️ **This is an unaudited learning project built for a university cybersecurity club interview.** It has not been professionally security audited. Do not use this tool for your real passwords or sensitive credentials. Use a reputable, audited password manager instead.
-
 ## Tech Stack
 
 - Plain HTML, CSS, vanilla JavaScript (ES modules)
