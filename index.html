@@ -619,7 +619,8 @@
       <form id="entry-form" class="modal__body" novalidate>
         <div class="form-group">
           <label for="entry-title" class="form-label">Title <span aria-hidden="true">*</span></label>
-          <input type="text" id="entry-title" class="form-input" placeholder="e.g., GitHub" required autocomplete="off">
+          <input type="text" id="entry-title" class="form-input" placeholder="e.g., GitHub" required autocomplete="off" aria-describedby="entry-title-error">
+          <div id="entry-title-error" class="form-error" aria-live="polite" style="display: none;"></div>
         </div>
         <div class="form-group">
           <label for="entry-category" class="form-label">Category</label>
@@ -635,20 +636,23 @@
         </div>
         <div class="form-group">
           <label for="entry-username" class="form-label">Username / Email</label>
-          <input type="text" id="entry-username" class="form-input" placeholder="username@example.com" autocomplete="username">
+          <input type="text" id="entry-username" class="form-input" placeholder="username@example.com" autocomplete="username" aria-describedby="entry-username-error">
+          <div id="entry-username-error" class="form-error" aria-live="polite" style="display: none;"></div>
         </div>
         <div class="form-group">
           <label for="entry-password" class="form-label">Password</label>
           <div class="password-field">
-            <input type="password" id="entry-password" class="form-input" placeholder="Enter password" autocomplete="new-password">
+            <input type="password" id="entry-password" class="form-input" placeholder="Enter password" autocomplete="new-password" aria-describedby="entry-password-error">
             <button type="button" id="entry-password-toggle" class="toggle-visibility" aria-label="Show password">
               <i data-lucide="eye" width="20" height="20"></i>
             </button>
           </div>
+          <div id="entry-password-error" class="form-error" aria-live="polite" style="display: none;"></div>
         </div>
         <div class="form-group">
           <label for="entry-url" class="form-label">URL</label>
-          <input type="url" id="entry-url" class="form-input" placeholder="https://example.com" autocomplete="url">
+          <input type="url" id="entry-url" class="form-input" placeholder="https://example.com" autocomplete="url" aria-describedby="entry-url-error">
+          <div id="entry-url-error" class="form-error" aria-live="polite" style="display: none;"></div>
         </div>
         <div class="form-group">
           <label for="entry-notes" class="form-label">Notes</label>

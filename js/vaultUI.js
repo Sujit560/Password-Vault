@@ -181,6 +181,12 @@ function setupEventListeners() {
     elements.entryGenGenerateBtn.addEventListener('click', handleEntryGeneratePassword);
   }
 
+  // Validation: clear errors on input
+  elements.entryTitle.addEventListener('input', () => clearFieldError('entry-title'));
+  elements.entryUsername.addEventListener('input', () => clearFieldError('entry-username'));
+  elements.entryPassword.addEventListener('input', () => clearFieldError('entry-password'));
+  elements.entryUrl.addEventListener('input', () => clearFieldError('entry-url'));
+
   // Entry detail modal
   elements.entryModalClose.addEventListener('click', closeEntryModal);
   elements.entryModal.addEventListener('click', (e) => {
@@ -413,11 +419,46 @@ function hideLockScreen() {
   }, 200);
 }
 
+/**
+ * Show lock screen in Unlock mode - single function used by Lock button and auto-lock.
+ * Clears all vault state, hides app shell, shows lock screen with empty focused password field.
+ */
+function showLockScreen() {
+  // Clear in-memory vault state
+  lockVault();
+  vaultEntries = [];
+  selectedEntryId = null;
+
+  // Clear DOM: entry list, detail panel, forms, revealed passwords
+  elements.vaultList.innerHTML = '';
+  elements.vaultDetailContent.hidden = true;
+  elements.vaultDetailEmpty.hidden = false;
+  updateVaultCount();
+
+  // Close any open modals
+  closeEntryFormModal();
+  closeEntryModal();
+
+  // Clear revealed password timers (they'll clean up on their own when elements are hidden)
+
+  // Hide app shell (sidebar and pages) with hidden attribute
+  elements.appShell.hidden = true;
+
+  // Show lock screen in Unlock mode (vault exists in IndexedDB)
+  showUnlockScreen();
+
+  // Reset active page to Vault for next unlock - dispatch event to ui.js
+  window.dispatchEvent(new CustomEvent('navigate-page', { detail: { pageName: 'vault' } }));
+
+  showToast('Vault locked', 'info');
+  window.dispatchEvent(new CustomEvent('vault-locked'));
+}
+
 // ========================================
 // Auto-Lock
 // ========================================
 function startAutoLockTimer() {
-  autoLockTimer = setTimeout(handleLockVault, AUTO_LOCK_MS);
+  autoLockTimer = setTimeout(showLockScreen, AUTO_LOCK_MS);
 }
 
 function resetAutoLockTimer() {
@@ -439,20 +480,7 @@ async function handleLockVault() {
     }
   }
 
-  lockVault();
-  vaultEntries = [];
-  selectedEntryId = null;
-
-  // Clear DOM
-  elements.vaultList.innerHTML = '';
-  elements.vaultDetailContent.hidden = true;
-  elements.vaultDetailEmpty.hidden = false;
-  updateVaultCount();
-
-  // Show lock screen
-  showUnlockScreen();
-  showToast('Vault locked', 'info');
-  window.dispatchEvent(new CustomEvent('vault-locked'));
+  showLockScreen();
 }
 
 // ========================================
@@ -588,8 +616,31 @@ function renderEntryDetail(entry) {
   elements.detailFieldPassword.textContent = '••••••••••••';
   elements.detailFieldPassword.dataset.password = entry.password || '';
   elements.detailFieldPassword.dataset.revealed = 'false';
-  elements.detailFieldUrl.textContent = entry.url || 'No URL';
+
+  // URL - render as anchor only for http/https
   elements.detailFieldUrl.dataset.url = entry.url || '';
+  if (entry.url) {
+    try {
+      const url = new URL(entry.url);
+      if (url.protocol === 'http:' || url.protocol === 'https:') {
+        elements.detailFieldUrl.innerHTML = '';
+        const link = document.createElement('a');
+        link.href = entry.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = entry.url;
+        link.style.color = 'var(--color-accent)';
+        link.style.textDecoration = 'underline';
+        elements.detailFieldUrl.appendChild(link);
+      } else {
+        elements.detailFieldUrl.textContent = entry.url;
+      }
+    } catch {
+      elements.detailFieldUrl.textContent = entry.url;
+    }
+  } else {
+    elements.detailFieldUrl.textContent = 'No URL';
+  }
 
   // Updated time
   const updatedDate = new Date(entry.updatedAt || entry.createdAt);
@@ -671,15 +722,29 @@ function updateDetailActionButtons() {
     passwordRevealBtn.onclick = () => toggleReveal(elements.detailFieldPassword, passwordRevealBtn, true);
   }
 
-  // URL actions
+  // URL actions - only create anchor for http/https
   const urlOpenBtn = elements.vaultDetailContent.querySelector('[aria-label="Open URL"]');
-  if (urlOpenBtn && elements.detailFieldUrl.dataset.url) {
-    urlOpenBtn.onclick = () => window.open(elements.detailFieldUrl.dataset.url, '_blank', 'noopener,noreferrer');
+  const urlValue = elements.detailFieldUrl.dataset.url;
+  if (urlOpenBtn && urlValue) {
+    try {
+      const url = new URL(urlValue);
+      if (url.protocol === 'http:' || url.protocol === 'https:') {
+        urlOpenBtn.onclick = () => window.open(urlValue, '_blank', 'noopener,noreferrer');
+      } else {
+        urlOpenBtn.onclick = null;
+        urlOpenBtn.setAttribute('disabled', '');
+        urlOpenBtn.setAttribute('aria-disabled', 'true');
+      }
+    } catch {
+      urlOpenBtn.onclick = null;
+      urlOpenBtn.setAttribute('disabled', '');
+      urlOpenBtn.setAttribute('aria-disabled', 'true');
+    }
   }
 
   const urlCopyBtn = elements.vaultDetailContent.querySelector('[aria-label="Copy URL"]');
   if (urlCopyBtn) {
-    urlCopyBtn.onclick = () => copyToClipboard(elements.detailFieldUrl.dataset.url, 'URL copied');
+    urlCopyBtn.onclick = () => copyToClipboard(urlValue, 'URL copied');
   }
 }
 
@@ -785,6 +850,9 @@ function openEntryFormModal(entry = null) {
     elements.entryStrength.innerHTML = '<span style="color: var(--color-text-muted);">Enter a password to see strength</span>';
   }
 
+  // Clear any validation errors
+  ['entry-title', 'entry-username', 'entry-password', 'entry-url'].forEach(clearFieldError);
+
   // Update password toggle icon - replace innerHTML since Lucide replaces <i> with <svg>
   elements.entryPasswordToggle.innerHTML = '<i data-lucide="eye" width="20" height="20"></i>';
   elements.entryPasswordToggle.setAttribute('aria-label', 'Show password');
@@ -819,15 +887,62 @@ async function handleEntryFormSubmit(e) {
     favorite: elements.entryFavorite.checked,
   };
 
+  // Validate fields
+  let hasErrors = false;
+
+  // Title required
   if (!entryData.title) {
-    showToast('Title is required', 'error');
-    elements.entryTitle.focus();
-    return;
+    showFieldError('entry-title', 'Title is required');
+    hasErrors = true;
   }
 
+  // Password required
   if (!entryData.password) {
-    showToast('Password is required', 'error');
-    elements.entryPassword.focus();
+    showFieldError('entry-password', 'Password is required');
+    hasErrors = true;
+  }
+
+  // Username: if it contains @, validate as email
+  if (entryData.username && entryData.username.includes('@')) {
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailPattern.test(entryData.username)) {
+      showFieldError('entry-username', 'Enter a valid email address');
+      hasErrors = true;
+    }
+  }
+
+  // URL validation and normalization
+  if (entryData.url) {
+    try {
+      const url = new URL(entryData.url);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        showFieldError('entry-url', 'Only http:// and https:// URLs are allowed');
+        hasErrors = true;
+      } else {
+        // Normalize URL
+        entryData.url = url.toString();
+      }
+    } catch {
+      // If no scheme, prepend https://
+      try {
+        const url = new URL('https://' + entryData.url);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+          showFieldError('entry-url', 'Only http:// and https:// URLs are allowed');
+          hasErrors = true;
+        } else {
+          entryData.url = url.toString();
+        }
+      } catch {
+        showFieldError('entry-url', 'Enter a valid web address, like example.com');
+        hasErrors = true;
+      }
+    }
+  }
+
+  if (hasErrors) {
+    // Focus first invalid field
+    const firstInvalid = elements.entryForm.querySelector('[aria-invalid="true"]');
+    if (firstInvalid) firstInvalid.focus();
     return;
   }
 
@@ -870,6 +985,32 @@ async function handleEntryFormSubmit(e) {
   }
 }
 
+function showFieldError(fieldId, message) {
+  const field = document.getElementById(fieldId);
+  const errorEl = document.getElementById(fieldId + '-error');
+  if (field) {
+    field.setAttribute('aria-invalid', 'true');
+    field.classList.add('form-input--error');
+  }
+  if (errorEl) {
+    errorEl.textContent = message;
+    errorEl.style.display = 'block';
+  }
+}
+
+function clearFieldError(fieldId) {
+  const field = document.getElementById(fieldId);
+  const errorEl = document.getElementById(fieldId + '-error');
+  if (field) {
+    field.removeAttribute('aria-invalid');
+    field.classList.remove('form-input--error');
+  }
+  if (errorEl) {
+    errorEl.textContent = '';
+    errorEl.style.display = 'none';
+  }
+}
+
 // Entry form generate password handler
 async function handleEntryGeneratePassword() {
   const length = parseInt(elements.entryGenLength.value, 10);
@@ -900,9 +1041,25 @@ async function handleEntryGeneratePassword() {
     elements.entryPasswordToggle.setAttribute('aria-label', 'Hide password');
     elements.entryPasswordToggle.setAttribute('aria-pressed', 'true');
 
+    // Clear any password field error
+    clearFieldError('entry-password');
+
     // Update strength meter
     const strength = await getStrength(password);
     renderEntryFormStrengthMeter(strength, password);
+
+    // Reveal for 10 seconds then re-hide
+    setTimeout(() => {
+      if (elements.entryPassword.type === 'text') {
+        elements.entryPassword.type = 'password';
+        elements.entryPasswordToggle.innerHTML = '<i data-lucide="eye" width="20" height="20"></i>';
+        elements.entryPasswordToggle.setAttribute('aria-label', 'Show password');
+        elements.entryPasswordToggle.setAttribute('aria-pressed', 'false');
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+    }, 10000);
+
+    showToast('Password generated', 'success');
 
     if (typeof lucide !== 'undefined') lucide.createIcons();
   } catch (error) {
