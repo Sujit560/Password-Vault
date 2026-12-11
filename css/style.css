@@ -773,7 +773,7 @@ body {
 .toggle-visibility:hover {
   color: var(--color-text-primary);
   background: var(--color-bg-hover);
-
+}
 
 /* Toggle Switch */
 .toggle {
