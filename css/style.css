@@ -743,6 +743,38 @@ body {
   margin-top: var(--space-1);
 }
 
+.password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-field .form-input {
+  padding-right: var(--space-10);
+}
+
+.toggle-visibility {
+  position: absolute;
+  right: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  padding: var(--space-1);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.toggle-visibility:hover {
+  color: var(--color-text-primary);
+  background: var(--color-bg-hover);
+
+
 /* Toggle Switch */
 .toggle {
   display: flex;
@@ -882,14 +914,17 @@ body {
 .toast-container {
   position: fixed;
   bottom: var(--space-6);
-  left: var(--space-6);
   right: var(--space-6);
+  left: auto;
+  max-width: 360px;
+  width: calc(100% - var(--space-12));
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   pointer-events: none;
 }
+
 
 .toast {
   display: flex;

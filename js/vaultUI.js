@@ -38,6 +38,9 @@ let autoLockTimer = null;
 const AUTO_LOCK_MS = 5 * 60 * 1000; // 5 minutes
 let selectedEntryId = null;
 let vaultEntries = [];
+let revealTimers = new Map(); // Track reveal timers for cleanup
+let isLocking = false; // Guard for lock button
+let isSavingEntry = false; // Guard for entry form submit
 
 // DOM Elements cache
 let elements = {};
@@ -95,8 +98,8 @@ function cacheElements() {
     // Modals
     entryModal: document.getElementById('entry-modal'),
     entryModalClose: document.getElementById('entry-modal-close'),
-    entryModalEdit: document.getElementById('entry-modal-edit'),
-    entryModalDelete: document.getElementById('entry-modal-delete'),
+    entryModalEdit: document.getElementById('detail-edit-btn'),
+    entryModalDelete: document.getElementById('detail-delete-btn'),
     entryFormModal: document.getElementById('entry-form-modal'),
     entryFormClose: document.getElementById('entry-form-close'),
     entryFormCancel: document.getElementById('entry-form-cancel'),
@@ -147,7 +150,10 @@ function setupEventListeners() {
   elements.entryFormClose.addEventListener('click', closeEntryFormModal);
   elements.entryFormCancel.addEventListener('click', closeEntryFormModal);
   elements.entryFormModal.addEventListener('click', (e) => {
-    if (e.target === elements.entryFormModal) closeEntryFormModal();
+      if (e.target.classList.contains('modal__overlay')) closeEntryFormModal();
+  });
+  elements.entryFormModal.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeEntryFormModal();
   });
   elements.entryPasswordToggle.addEventListener('click', () => togglePasswordVisibility(elements.entryPasswordToggle, elements.entryPassword));
 
@@ -184,19 +190,47 @@ function setupEventListeners() {
   // Validation: clear errors on input
   elements.entryTitle.addEventListener('input', () => clearFieldError('entry-title'));
   elements.entryUsername.addEventListener('input', () => clearFieldError('entry-username'));
-  elements.entryPassword.addEventListener('input', () => clearFieldError('entry-password'));
+    elements.entryPassword.addEventListener('input', async () => {
+    clearFieldError('entry-password');
+    const pwd = elements.entryPassword.value;
+    if (!pwd) {
+      renderEntryFormStrengthMeter(null, '');
+      return;
+    }
+    const strength = await getStrength(pwd);
+    renderEntryFormStrengthMeter(strength, pwd);
+  });
+
   elements.entryUrl.addEventListener('input', () => clearFieldError('entry-url'));
+
+  // Validation: validate on blur
+  elements.entryUsername.addEventListener('blur', () => validateUsernameField());
+  elements.entryUrl.addEventListener('blur', () => validateUrlField());
 
   // Entry detail modal
   elements.entryModalClose.addEventListener('click', closeEntryModal);
-  elements.entryModal.addEventListener('click', (e) => {
-    if (e.target === elements.entryModal) closeEntryModal();
+    elements.entryModal.addEventListener('click', (e) => {
+    if (e.target.classList.contains('modal__overlay')) closeEntryModal();
   });
+
   elements.entryModalEdit.addEventListener('click', () => {
     closeEntryModal();
     openEntryFormModal(vaultEntries.find(e => e.id === selectedEntryId));
   });
   elements.entryModalDelete.addEventListener('click', handleDeleteEntry);
+
+  // Vault list event delegation (click + keyboard)
+  elements.vaultList.addEventListener('click', (e) => {
+    const entryEl = e.target.closest('.vault__entry');
+    if (entryEl) selectVaultEntry(entryEl.dataset.id);
+  });
+  elements.vaultList.addEventListener('keydown', (e) => {
+    const entryEl = e.target.closest('.vault__entry');
+    if (entryEl && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      selectVaultEntry(entryEl.dataset.id);
+    }
+  });
 
   // Copy buttons in detail pane (using event delegation)
   elements.vaultDetailContent.addEventListener('click', handleDetailAction);
@@ -222,7 +256,8 @@ function setupEventListeners() {
       const entry = vaultEntries.find(e => e.id === entryId);
       if (entry) {
         // Switch to vault page if not already there
-        showPage('vault');
+              window.dispatchEvent(new CustomEvent('navigate-page', { detail: { pageName: 'vault' } }));
+
         // Open entry form in edit mode
         openEntryFormModal(entry);
       }
@@ -429,6 +464,12 @@ function showLockScreen() {
   vaultEntries = [];
   selectedEntryId = null;
 
+  // Clear all reveal timers
+  revealTimers.forEach((timer, key) => {
+    clearTimeout(timer);
+  });
+  revealTimers.clear();
+
   // Clear DOM: entry list, detail panel, forms, revealed passwords
   elements.vaultList.innerHTML = '';
   elements.vaultDetailContent.hidden = true;
@@ -438,8 +479,6 @@ function showLockScreen() {
   // Close any open modals
   closeEntryFormModal();
   closeEntryModal();
-
-  // Clear revealed password timers (they'll clean up on their own when elements are hidden)
 
   // Hide app shell (sidebar and pages) with hidden attribute
   elements.appShell.hidden = true;
@@ -469,6 +508,10 @@ function resetAutoLockTimer() {
 }
 
 async function handleLockVault() {
+  // Guard against double-clicks
+  if (isLocking) return;
+  isLocking = true;
+
   // Save vault before locking
   const vault = getDecryptedVault();
   if (vault) {
@@ -481,6 +524,7 @@ async function handleLockVault() {
   }
 
   showLockScreen();
+  isLocking = false;
 }
 
 // ========================================
@@ -530,14 +574,6 @@ function renderFilteredEntries(entries) {
       </div>
       ${entry.favorite ? '<i data-lucide="star" width="16" height="16" style="color: var(--color-warning); margin-left: auto;" aria-hidden="true"></i>' : ''}
     `;
-
-    div.addEventListener('click', () => selectVaultEntry(entry.id));
-    div.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        selectVaultEntry(entry.id);
-      }
-    });
 
     elements.vaultList.appendChild(div);
   });
@@ -661,7 +697,6 @@ function renderEntryDetail(entry) {
   elements.detail2fa.style.color = 'var(--color-text-muted)';
 
   // Update copy/reveal buttons
-  updateDetailActionButtons();
 }
 
 function renderStrengthMeter(password, container) {
@@ -783,6 +818,13 @@ async function handleDetailAction(e) {
 function toggleReveal(fieldElement, button, isPassword = false) {
   const isRevealed = fieldElement.dataset.revealed === 'true';
   const originalValue = isPassword ? fieldElement.dataset.password : fieldElement.textContent;
+  const timerKey = `${fieldElement.id}-${isPassword ? 'password' : 'username'}`;
+
+  // Clear any existing timer for this field
+  if (revealTimers.has(timerKey)) {
+    clearTimeout(revealTimers.get(timerKey));
+    revealTimers.delete(timerKey);
+  }
 
   if (isRevealed) {
     fieldElement.textContent = isPassword ? '••••••••••••' : originalValue;
@@ -797,7 +839,7 @@ function toggleReveal(fieldElement, button, isPassword = false) {
 
     // Auto-hide after 15 seconds for password
     if (isPassword) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (fieldElement.dataset.revealed === 'true') {
           fieldElement.textContent = '••••••••••••';
           fieldElement.dataset.revealed = 'false';
@@ -805,7 +847,9 @@ function toggleReveal(fieldElement, button, isPassword = false) {
           button.setAttribute('aria-label', 'Reveal password');
           if (typeof lucide !== 'undefined') lucide.createIcons();
         }
+        revealTimers.delete(timerKey);
       }, 15000);
+      revealTimers.set(timerKey, timer);
     }
   }
 
@@ -846,9 +890,16 @@ function openEntryFormModal(entry = null) {
       chip.setAttribute('aria-pressed', 'true');
     });
   }
-  if (elements.entryStrength) {
-    elements.entryStrength.innerHTML = '<span style="color: var(--color-text-muted);">Enter a password to see strength</span>';
+    if (elements.entryStrength) {
+    if (entry && entry.password) {
+      getStrength(entry.password).then(strength => {
+        renderEntryFormStrengthMeter(strength, entry.password);
+      });
+    } else {
+      elements.entryStrength.innerHTML = '<span style="color: var(--color-text-muted);">Enter a password to see strength</span>';
+    }
   }
+
 
   // Clear any validation errors
   ['entry-title', 'entry-username', 'entry-password', 'entry-url'].forEach(clearFieldError);
@@ -871,107 +922,124 @@ function closeEntryFormModal() {
     elements.entryFormModal.hidden = true;
     elements.entryForm.reset();
     delete elements.entryForm.dataset.editId;
+    // Focus back to Add Item button
+    if (elements.vaultAddBtn) elements.vaultAddBtn.focus();
   }, 200);
 }
 
 async function handleEntryFormSubmit(e) {
   e.preventDefault();
 
-  const entryData = {
-    title: elements.entryTitle.value.trim(),
-    category: elements.entryCategory.value,
-    username: elements.entryUsername.value.trim(),
-    password: elements.entryPassword.value,
-    url: elements.entryUrl.value.trim(),
-    notes: elements.entryNotes.value.trim(),
-    favorite: elements.entryFavorite.checked,
-  };
+  // Double-submit guard
+  if (isSavingEntry) return;
+  isSavingEntry = true;
 
-  // Validate fields
-  let hasErrors = false;
-
-  // Title required
-  if (!entryData.title) {
-    showFieldError('entry-title', 'Title is required');
-    hasErrors = true;
+    // Get save button from modal (it lives in .modal__footer, outside <form>)
+  const saveBtn = elements.entryFormModal.querySelector('button[type="submit"][form="entry-form"]');
+  const originalBtnHTML = saveBtn ? saveBtn.innerHTML : 'Save Entry';
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.setAttribute('aria-busy', 'true');
+    saveBtn.innerHTML = '<i data-lucide="loader" width="18" height="18" style="animation: spin 1s linear infinite;"></i> Saving...';
+    if (typeof lucide !== 'undefined') lucide.createIcons();
   }
 
-  // Password required
-  if (!entryData.password) {
-    showFieldError('entry-password', 'Password is required');
-    hasErrors = true;
-  }
 
-  // Username: if it contains @, validate as email
-  if (entryData.username && entryData.username.includes('@')) {
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailPattern.test(entryData.username)) {
-      showFieldError('entry-username', 'Enter a valid email address');
+  try {
+    const entryData = {
+      title: elements.entryTitle.value.trim(),
+      category: elements.entryCategory.value,
+      username: elements.entryUsername.value.trim(),
+      password: elements.entryPassword.value,
+      url: elements.entryUrl.value.trim(),
+      notes: elements.entryNotes.value.trim(),
+      favorite: elements.entryFavorite.checked,
+    };
+
+    // Validate fields
+    let hasErrors = false;
+
+    // Title required
+    if (!entryData.title) {
+      showFieldError('entry-title', 'This field is required.');
       hasErrors = true;
     }
-  }
 
-  // URL validation and normalization
-  if (entryData.url) {
-    try {
-      const url = new URL(entryData.url);
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-        showFieldError('entry-url', 'Only http:// and https:// URLs are allowed');
+    // Password required
+    if (!entryData.password) {
+      showFieldError('entry-password', 'This field is required.');
+      hasErrors = true;
+    }
+
+    // Username: if it contains @, validate as email
+    if (entryData.username && entryData.username.includes('@')) {
+      const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailPattern.test(entryData.username)) {
+        showFieldError('entry-username', 'Enter a valid email address, like name@example.com');
         hasErrors = true;
-      } else {
-        // Normalize URL
-        entryData.url = url.toString();
       }
-    } catch {
-      // If no scheme, prepend https://
+    }
+
+    // URL validation and normalization
+    if (entryData.url) {
       try {
-        const url = new URL('https://' + entryData.url);
+        const url = new URL(entryData.url);
         if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-          showFieldError('entry-url', 'Only http:// and https:// URLs are allowed');
+          showFieldError('entry-url', 'Enter a valid web address, like example.com');
           hasErrors = true;
         } else {
+          // Normalize URL
           entryData.url = url.toString();
         }
       } catch {
-        showFieldError('entry-url', 'Enter a valid web address, like example.com');
-        hasErrors = true;
+        // If no scheme, prepend https://
+        try {
+          const url = new URL('https://' + entryData.url);
+          if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+            showFieldError('entry-url', 'Enter a valid web address, like example.com');
+            hasErrors = true;
+          } else {
+            entryData.url = url.toString();
+          }
+        } catch {
+          showFieldError('entry-url', 'Enter a valid web address, like example.com');
+          hasErrors = true;
+        }
       }
     }
-  }
 
-  if (hasErrors) {
-    // Focus first invalid field
-    const firstInvalid = elements.entryForm.querySelector('[aria-invalid="true"]');
-    if (firstInvalid) firstInvalid.focus();
-    return;
-  }
-
-  const isEdit = !!elements.entryForm.dataset.editId;
-  let vault = getDecryptedVault();
-
-  if (!vault) {
-    showToast('Vault not unlocked', 'error');
-    return;
-  }
-
-  if (isEdit) {
-    // Edit existing entry
-    const index = vault.entries.findIndex(e => e.id === elements.entryForm.dataset.editId);
-    if (index >= 0) {
-      vault.entries[index] = {
-        ...vault.entries[index],
-        ...entryData,
-        updatedAt: Date.now()
-      };
+    if (hasErrors) {
+      // Focus first invalid field
+      const firstInvalid = elements.entryForm.querySelector('[aria-invalid="true"]');
+      if (firstInvalid) firstInvalid.focus();
+      return;
     }
-  } else {
-    // Add new entry
-    const newEntry = createEntry(entryData);
-    vault.entries.push(newEntry);
-  }
 
-  // Save vault
-  try {
+    const isEdit = !!elements.entryForm.dataset.editId;
+    let vault = getDecryptedVault();
+
+    if (!vault) {
+      showToast('Vault not unlocked', 'error');
+      return;
+    }
+
+    if (isEdit) {
+      // Edit existing entry
+      const index = vault.entries.findIndex(e => e.id === elements.entryForm.dataset.editId);
+      if (index >= 0) {
+        vault.entries[index] = {
+          ...vault.entries[index],
+          ...entryData,
+          updatedAt: Date.now()
+        };
+      }
+    } else {
+      // Add new entry
+      const newEntry = createEntry(entryData);
+      vault.entries.push(newEntry);
+    }
+
+    // Save vault
     const vaultPackage = await saveVault(vault);
     await storageSaveVault(vaultPackage);
     setDecryptedVault(vault);
@@ -982,6 +1050,15 @@ async function handleEntryFormSubmit(e) {
     closeEntryFormModal();
   } catch (error) {
     showToast('Failed to save: ' + error.message, 'error');
+  } finally {
+    // Reset button state
+    isSavingEntry = false;
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.removeAttribute('aria-busy');
+      saveBtn.innerHTML = originalBtnHTML;
+    }
+    if (typeof lucide !== 'undefined') lucide.createIcons();
   }
 }
 
@@ -1009,6 +1086,45 @@ function clearFieldError(fieldId) {
     errorEl.textContent = '';
     errorEl.style.display = 'none';
   }
+}
+
+function validateUsernameField() {
+  const value = elements.entryUsername.value.trim();
+  if (value && value.includes('@')) {
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailPattern.test(value)) {
+      showFieldError('entry-username', 'Enter a valid email address, like name@example.com');
+      return false;
+    }
+  }
+  clearFieldError('entry-username');
+  return true;
+}
+
+function validateUrlField() {
+  const value = elements.entryUrl.value.trim();
+  if (value) {
+    try {
+      const url = new URL(value);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        showFieldError('entry-url', 'Enter a valid web address, like example.com');
+        return false;
+      }
+    } catch {
+      try {
+        const url = new URL('https://' + value);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+          showFieldError('entry-url', 'Enter a valid web address, like example.com');
+          return false;
+        }
+      } catch {
+        showFieldError('entry-url', 'Enter a valid web address, like example.com');
+        return false;
+      }
+    }
+  }
+  clearFieldError('entry-url');
+  return true;
 }
 
 // Entry form generate password handler
